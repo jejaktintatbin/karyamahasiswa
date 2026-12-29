@@ -1,0 +1,83 @@
+name: Gambar pratinjau
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pratinjau.yml']
+permissions:
+  contents: write
+jobs:
+  buat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow==13.0.0
+      - name: Buat gambar dan penanda
+        run: |
+          export FON="$RUNNER_TEMP"
+          for n in Bold Medium; do curl -sSfL -o "$FON/Poppins-$n.ttf" "https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/Poppins-$n.ttf"; done
+          cat > "$RUNNER_TEMP/og.py" <<'SELESAI'
+          import os
+          from PIL import Image, ImageDraw, ImageFont, ImageFilter
+          F = os.environ['FON']
+          fon = lambda n, s: ImageFont.truetype(f'{F}/Poppins-{n}.ttf', s)
+          W, H = 1200, 630
+          g = Image.linear_gradient('L').rotate(90).resize((W, H))
+          im = Image.composite(Image.new('RGB', (W, H), '#0b8055'), Image.new('RGB', (W, H), '#064b31'), g).convert('RGBA')
+          d = ImageDraw.Draw(im)
+          def sampul(b, x, y, sudut, t):
+              c = Image.open(f'cergam/{b}.jpg').convert('RGB').resize((round(t / 1.5), t), Image.LANCZOS)
+              m = Image.new('L', (c.width * 3, t * 3), 0)
+              ImageDraw.Draw(m).rounded_rectangle((0, 0, c.width * 3 - 1, t * 3 - 1), 42, fill=255)
+              c.putalpha(m.resize(c.size, Image.LANCZOS))
+              c = c.rotate(sudut, Image.BICUBIC, expand=True)
+              p = (x - c.width // 2, y - c.height // 2)
+              b2 = Image.new('RGBA', im.size)
+              b2.paste(Image.new('RGBA', c.size, (0, 25, 15, 170)), (p[0] + 4, p[1] + 14), c.getchannel('A'))
+              im.alpha_composite(b2.filter(ImageFilter.GaussianBlur(14)))
+              im.alpha_composite(c, p)
+          sampul('putri-serindang-bulan', 762, 330, 8, 355)
+          sampul('jejak-cahaya-di-hutan-argalangit', 1052, 330, -8, 355)
+          sampul('muning-raib', 907, 312, 0, 415)
+          l = Image.open('logo-tbin-transparan.png').convert('RGBA')
+          l = l.crop(l.getchannel('A').getbbox()); l.thumbnail((104, 104), Image.LANCZOS)
+          d = ImageDraw.Draw(im)
+          d.ellipse((56, 60, 186, 190), fill='white')
+          im.alpha_composite(l, (121 - l.width // 2, 125 - l.height // 2))
+          d.text((62, 228), 'Karya Mahasiswa', font=fon('Bold', 54), fill='white')
+          d.text((62, 296), 'TBIn IAIN Curup', font=fon('Bold', 54), fill='#e3c26c')
+          d.rectangle((64, 392, 134, 397), fill='#e3c26c')
+          d.text((62, 416), 'Cerita bergambar dan', font=fon('Medium', 31), fill='#e4f3ea')
+          d.text((62, 460), 'media pembelajaran interaktif', font=fon('Medium', 31), fill='#e4f3ea')
+          im.convert('RGB').save('pratinjau.jpg', quality=84, optimize=True, progressive=False)
+          A = 'https://jejaktintatbin.github.io/karyamahasiswa/'
+          J = 'Karya Mahasiswa TBIn IAIN Curup'
+          K = 'Baca cerita bergambar dan mainkan media pembelajaran interaktif karya mahasiswa TBIn IAIN Curup.'
+          def tag(u):
+              return f'''<meta property="og:type" content="website">
+          <meta property="og:locale" content="id_ID">
+          <meta property="og:site_name" content="{J}">
+          <meta property="og:title" content="{J}">
+          <meta property="og:description" content="{K}">
+          <meta property="og:url" content="{u}">
+          <meta property="og:image" content="{A}pratinjau.jpg">
+          <meta property="og:image:type" content="image/jpeg">
+          <meta property="og:image:width" content="1200">
+          <meta property="og:image:height" content="630">
+          <meta property="og:image:alt" content="{J}: tiga sampul cerita bergambar">
+          <meta name="twitter:card" content="summary_large_image">
+          <title>'''
+          for f, u in (('index.html', A), ('baca.html', A + '#cerita-bergambar')):
+              h = open(f, encoding='utf-8', newline='').read()
+              assert h.count('<title>') == 1
+              if 'og:image' not in h:
+                  open(f, 'w', encoding='utf-8', newline='').write(h.replace('<title>', tag(u)))
+          SELESAI
+          python "$RUNNER_TEMP/og.py"
+      - name: Simpan
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pratinjau.jpg index.html baca.html
+          git commit -m "Tambah gambar pratinjau untuk tautan WhatsApp"
+          git push
